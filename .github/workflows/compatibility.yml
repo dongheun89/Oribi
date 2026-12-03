@@ -1,0 +1,62 @@
+name: Compatibility
+
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        description: Artifact containing the wheel to test
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan supported dependency combinations
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - id: matrix
+        run: python scripts/compatibility_matrix.py
+
+  test:
+    name: Python ${{ matrix.python }} / ${{ matrix.label }}
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.artifact }}
+          path: ${{ runner.temp }}/dist
+      - name: Install the tested wheel and dependencies
+        working-directory: ${{ runner.temp }}
+        env:
+          PANDAS_VERSION: ${{ matrix.pandas }}
+          NUMPY_CONSTRAINT: ${{ matrix.numpy }}
+          PYARROW_VERSION: ${{ matrix.pyarrow }}
+        run: |
+          dependencies=(pytest)
+          if [[ -n "$PYARROW_VERSION" ]]; then
+            dependencies+=("pandas==$PANDAS_VERSION" "numpy$NUMPY_CONSTRAINT" "pyarrow==$PYARROW_VERSION")
+          fi
+          python -m pip install dist/*.whl "${dependencies[@]}"
+          python -m pip check
+          if [[ -n "$PYARROW_VERSION" ]]; then
+            python -c 'import numpy, pandas, pyarrow; print(numpy.__version__, pandas.__version__, pyarrow.__version__)'
+          fi
+      - name: Test the installed package
+        working-directory: ${{ runner.temp }}
+        run: python -m pytest --import-mode=importlib -q "$GITHUB_WORKSPACE/tests"

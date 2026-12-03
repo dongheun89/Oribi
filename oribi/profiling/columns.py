@@ -7,6 +7,7 @@ from decimal import Decimal
 from fractions import Fraction
 from heapq import nsmallest
 from itertools import groupby
+from statistics import median
 from sys import float_info
 from typing import Any, cast
 from zoneinfo import ZoneInfo
@@ -239,6 +240,35 @@ def _float_sample_skewness(sample: pd.Series) -> float | None:
     return float(cast(Any, rescaled))
 
 
+def _arrow_decimal_statistics(decimals: list[Decimal], include_quantiles: bool) -> tuple[dict[str, Any], bool]:
+    # Translate and scale before conversion to float64 so small differences
+    # survive a large offset and a wide signed range cannot overflow.
+    exact = [Fraction(value) for value in decimals]
+    minimum, maximum = min(decimals), max(decimals)
+    origin = Fraction(minimum)
+    scale = max(abs(origin), abs(Fraction(maximum))) or Fraction(1)
+    centered = pd.Series([float((value - origin) / scale) for value in exact], dtype="float64")
+    deviation = _float_sample_deviation(centered) * float(scale) if len(exact) > 1 else None
+    values: dict[str, Any] = {
+        "minimum": minimum,
+        "maximum": maximum,
+        "mean": float(sum(exact) / len(exact)),
+        "median": float(median(exact)),
+        "standard_deviation": deviation if deviation is not None and math.isfinite(deviation) else None,
+    }
+    if include_quantiles:
+        # Match the float interpolation used for object-backed decimals.
+        sample = pd.Series([float(value) for value in decimals], dtype="float64")
+        values["quantiles"] = (
+            {str(q): value for q, value in sample.quantile([.25, .5, .75]).items()}
+            if math.isfinite(float(maximum) - float(minimum))
+            else _float_quartiles_without_overflow(sample)
+        )
+    if len(exact) >= 3 and centered.nunique() > 1:
+        values["skewness"] = _float_sample_skewness(centered)
+    return values, any(value.denominator != 1 for value in exact)
+
+
 def profile_column(
     obs: ColumnObservation, row_count: int, top_k: int, include_quantiles: bool,
 ) -> tuple[StatisticsContext, bool, int]:
@@ -249,7 +279,18 @@ def profile_column(
     values: dict[str, Any] = {}
     has_fractional_values = False
     non_finite_count = 0
-    if obs.logical_type == "numeric" and len(non_null):
+    if obs.is_decimal and isinstance(s.dtype, pd.ArrowDtype) and len(non_null):
+        original: list[Decimal] = list(non_null)
+        decimals = [value for value in original if math.isfinite(value)]
+        obs.finite_count = len(decimals)
+        non_finite_count = len(non_null) - obs.finite_count
+        if decimals:
+            values, has_fractional_values = _arrow_decimal_statistics(decimals, include_quantiles)
+        values.update(
+            zero_count=sum(value == 0 for value in original),
+            negative_count=sum(value < 0 for value in original),
+        )
+    elif obs.logical_type == "numeric" and len(non_null):
         numeric_series = (
             cast(Any, non_null).sparse.to_dense()
             if isinstance(non_null.dtype, pd.SparseDtype)
@@ -287,9 +328,6 @@ def profile_column(
                 has_fractional_values = bool(((sample.to_numpy() % 1) != 0).any())
             minimum = finite.min() if len(finite) else None
             maximum = finite.max() if len(finite) else None
-            if obs.is_decimal and isinstance(non_null.dtype, pd.ArrowDtype) and numeric.dtype != non_null.dtype:
-                # Older pandas converts Arrow decimals to float in to_numeric.
-                minimum, maximum = non_null.min(), non_null.max()
             dispersion_sample = sample
             if minimum is not None and maximum is not None and pd.api.types.is_integer_dtype(sample.dtype):
                 if max(abs(int(minimum)), abs(int(maximum))) >= 2**53:

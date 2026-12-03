@@ -7,7 +7,7 @@ from decimal import Decimal
 from functools import cached_property
 from importlib import import_module
 from numbers import Integral
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 
@@ -87,11 +87,16 @@ class AnalysisSession:
             fallback_counts = (counts, original_values)
             distinct = len(counts)
         date_evidence = None
-        # Older pandas versions do not classify Arrow decimal dtypes as numeric.
-        is_decimal = isinstance(series.dtype, pd.ArrowDtype) and import_module(
-            "pyarrow.types"
-        ).is_decimal(series.dtype.pyarrow_dtype)
+        is_decimal = False
         is_float = False
+        is_arrow_integer = False
+        if isinstance(series.dtype, pd.ArrowDtype):
+            # Older pandas predicates miss numeric Arrow extension dtypes.
+            arrow_types = import_module("pyarrow.types")
+            arrow_type = series.dtype.pyarrow_dtype
+            is_decimal = arrow_types.is_decimal(arrow_type)
+            is_float = arrow_types.is_floating(arrow_type)
+            is_arrow_integer = arrow_types.is_integer(arrow_type)
         is_sparse_object = isinstance(series.dtype, pd.SparseDtype) and pd.api.types.is_object_dtype(
             series.dtype.subtype
         )
@@ -102,7 +107,7 @@ class AnalysisSession:
         elif getattr(series.dtype, "kind", None) == "m":
             # pandas can also classify sparse timedeltas as numeric.
             logical = "duration"
-        elif is_decimal or pd.api.types.is_numeric_dtype(series.dtype):
+        elif is_decimal or is_float or is_arrow_integer or pd.api.types.is_numeric_dtype(series.dtype):
             logical = "numeric"
         elif isinstance(series.dtype, (pd.CategoricalDtype, pd.IntervalDtype)):
             # Native interval bins are grouping labels without a dtype conversion.
@@ -124,7 +129,7 @@ class AnalysisSession:
             values = series.dropna()
             if is_sparse_object:
                 # Sparse object columns hold the same labels as dense ones.
-                values = values.astype(object)
+                values = pd.Series(cast(pd.arrays.SparseArray, values.array).to_dense(), dtype=object)
             kind = "empty" if values.empty else pd.api.types.infer_dtype(values, skipna=False)
             is_decimal = kind == "decimal" or (
                 kind == "mixed-integer" and _has_decimal_and_integer_values(values)
