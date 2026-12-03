@@ -130,10 +130,51 @@ def test_repeated_arrow_decimal_amounts_match_object_measures():
     assert arrow_column.statistics.quantiles == object_column.statistics.quantiles
 
 
+@pytest.mark.parametrize("origin", ["0", "1234567890123456789012345678"])
+def test_arrow_decimal_moments_preserve_fractional_steps(origin):
+    pa = pytest.importorskip("pyarrow")
+    amounts = [Decimal(f"{origin}.{cents}") for cents in ("01", "02", "03", "04")]
+    dtype = pd.ArrowDtype(pa.decimal128(30, 2))
+    frame = pd.DataFrame({"amount": pd.Series([*amounts, None], dtype=dtype)})
+
+    stats = inspect(frame).get_column("amount").statistics
+
+    assert stats.minimum == amounts[0]
+    assert stats.maximum == amounts[-1]
+    assert stats.standard_deviation == pytest.approx(math.sqrt(1 / 6000))
+    assert stats.skewness == pytest.approx(0)
+    assert stats.mean == stats.median == float(Decimal(f"{origin}.025"))
+    assert stats.quantiles == pytest.approx({
+        "0.25": float(Decimal(f"{origin}.0175")),
+        "0.5": float(Decimal(f"{origin}.025")),
+        "0.75": float(Decimal(f"{origin}.0325")),
+    })
+    assert stats.missing_count == 1
+    assert stats.zero_count == stats.negative_count == 0
+    assert set(dict(stats.top_values)) == set(amounts)
+
+
 def test_numeric_quantiles_without_finite_values_are_empty():
     frame = pd.DataFrame({"amount": [float("-inf"), float("inf"), None]})
     column = inspect(frame).get_column("amount")
     assert column.statistics.quantiles == {}
+
+
+@pytest.mark.parametrize("fill_value", [None, False])
+def test_sparse_object_flags_match_dense_with_implicit_values(fill_value):
+    values = [True, False, None, True, False]
+    sparse = pd.Series(pd.arrays.SparseArray(values, dtype=pd.SparseDtype(object, fill_value)))
+    dense = pd.Series(values, dtype=object)
+
+    actual = inspect(pd.DataFrame({"is_active": sparse})).get_column("is_active")
+    expected = inspect(pd.DataFrame({"is_active": dense})).get_column("is_active")
+
+    assert actual.dtype == str(sparse.dtype)
+    assert actual.logical_type == expected.logical_type == "boolean"
+    assert actual.semantic == expected.semantic
+    assert actual.semantic.role == "boolean"
+    assert actual.recommendations == expected.recommendations
+    assert actual.statistics == expected.statistics
 
 
 def test_decimal_numeric_moments_exclude_infinities():

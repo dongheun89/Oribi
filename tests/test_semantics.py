@@ -133,6 +133,25 @@ def test_fractional_identifier_with_arrow_float_dtype():
     assert "non_identifier_numeric_domain" in {e.code for e in column.semantic.evidence}
 
 
+@pytest.mark.parametrize("dtype", ["float32[pyarrow]", "float64[pyarrow]"])
+@pytest.mark.parametrize(("last_value", "role"), [(3.0, "identifier"), (3.25, "unknown")])
+def test_arrow_float_identifier_inference_checks_all_observations(dtype, last_value, role):
+    pytest.importorskip("pyarrow")
+    frame = pd.DataFrame({
+        "sensor_id": pd.Series([1.0, 1.0, 1.0, 2.0, None, last_value], dtype=dtype),
+    })
+
+    column = inspect(frame, options=ProfileOptions(top_k=1)).get_column("sensor_id")
+
+    assert column.logical_type == "numeric"
+    assert column.dtype == str(frame["sensor_id"].dtype)
+    assert column.statistics.maximum == last_value
+    assert column.statistics.top_values == ((1.0, 3),)
+    assert column.semantic.role == role
+    evidence = {item.code for item in column.semantic.evidence}
+    assert ("non_identifier_numeric_domain" in evidence) == (role == "unknown")
+
+
 def test_fractional_identifier_value_outside_top_sample_still_counts():
     import pandas as pd
 
