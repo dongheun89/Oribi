@@ -2,6 +2,7 @@ include CHANGELOG.md
 include LICENSE
 include README.md
 include examples/quickstart.py
+include examples/visualize_profiled_data.py
 prune tests
 prune build
 prune dist

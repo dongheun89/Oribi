@@ -2,64 +2,41 @@
 
 All notable changes to Oribi are recorded here.
 
-## Unreleased
+## 0.4.0 — 2026-12-03
 
-### Performance
+### Added
 
-- Evaluate fixed temporal cadence with vectorized, overflow-checked differences and exact native-unit integer arithmetic, preserving gap evidence and local daily calendar handling. (#263)
+- Accept source-declared group statistics through `DataFrame.attrs["oribi_summary_statistics"]`. Recommend pooled means when comparable group means have valid denominators and disjoint groups, and recommend bounds for comparable group minima and maxima. ([#303](https://github.com/oribi-oss/Oribi/issues/303))
+- Add a profile-to-chart example using Matplotlib. ([#188](https://github.com/oribi-oss/Oribi/issues/188), [#196](https://github.com/oribi-oss/Oribi/issues/196))
+
+### Changed
+
+- Qualify totals when observation grain is unknown. Keep positional row numbers available as candidate keys while requiring independent evidence for an estimated grain. ([#304](https://github.com/oribi-oss/Oribi/issues/304), [#302](https://github.com/oribi-oss/Oribi/issues/302))
+- Qualify aggregation guidance for grouped summaries, balance snapshots, power factors, geographic coordinates, and temperatures. Withhold additive totals for those measures where appropriate. ([#295](https://github.com/oribi-oss/Oribi/issues/295), [#303](https://github.com/oribi-oss/Oribi/issues/303), [#238](https://github.com/oribi-oss/Oribi/issues/238), [#248](https://github.com/oribi-oss/Oribi/issues/248), [#258](https://github.com/oribi-oss/Oribi/issues/258), [#265](https://github.com/oribi-oss/Oribi/issues/265), [#259](https://github.com/oribi-oss/Oribi/issues/259), [#267](https://github.com/oribi-oss/Oribi/issues/267), [#270](https://github.com/oribi-oss/Oribi/issues/270), [#300](https://github.com/oribi-oss/Oribi/issues/300))
+- Warn when inferred SQL metrics can include infinite measure values that finite summaries omit. Prioritize warnings in compact reports and keep skipped grain-check caveats with metric SQL. ([#278](https://github.com/oribi-oss/Oribi/issues/278), [#285](https://github.com/oribi-oss/Oribi/issues/285), [#211](https://github.com/oribi-oss/Oribi/issues/211), [#212](https://github.com/oribi-oss/Oribi/issues/212), [#242](https://github.com/oribi-oss/Oribi/issues/242), [#249](https://github.com/oribi-oss/Oribi/issues/249))
+- Omit small-sample standard deviations from default exported evidence while retaining them in local and opt-in output. ([#233](https://github.com/oribi-oss/Oribi/issues/233), [#247](https://github.com/oribi-oss/Oribi/issues/247))
 
 ### Fixed
 
-- Promote integer inputs before `SUM()` (`SUM(1.0 * ...)`) in inferred per-entity averages to avoid SQLite 64-bit integer overflow, and document plus disclose via caveat the `2**53` float64 precision trade-off when values or partial sums reach `2**53` on float64 engines such as SQLite. (#241)
+- Disclose per-entity averages whose denominators include entities without observed measures. Exclude unassigned entities from metric numerators and deduplicated averages, and report dependencies on determinant and grouping columns. ([#271](https://github.com/oribi-oss/Oribi/issues/271), [#301](https://github.com/oribi-oss/Oribi/issues/301), [#199](https://github.com/oribi-oss/Oribi/issues/199), [#201](https://github.com/oribi-oss/Oribi/issues/201), [#218](https://github.com/oribi-oss/Oribi/issues/218), [#192](https://github.com/oribi-oss/Oribi/issues/192), [#220](https://github.com/oribi-oss/Oribi/issues/220))
+- Avoid integer accumulator overflow in inferred per-entity averages by promoting inputs before summation. Add a caveat when float64 engines such as SQLite can lose integer precision. ([#241](https://github.com/oribi-oss/Oribi/issues/241), [#305](https://github.com/oribi-oss/Oribi/issues/305))
+- Withhold row-level measure ratios with no paired observations and distinguish skipped checks from measured zero overlap. Apply missing-parent ratio caveats only when parent IDs are missing. ([#240](https://github.com/oribi-oss/Oribi/issues/240), [#256](https://github.com/oribi-oss/Oribi/issues/256), [#227](https://github.com/oribi-oss/Oribi/issues/227), [#230](https://github.com/oribi-oss/Oribi/issues/230))
+- Name freight-only and refund-only per-order metrics after the measured component and preserve average order value for explicit order revenue. ([#257](https://github.com/oribi-oss/Oribi/issues/257), [#264](https://github.com/oribi-oss/Oribi/issues/264), [#277](https://github.com/oribi-oss/Oribi/issues/277), [#284](https://github.com/oribi-oss/Oribi/issues/284))
+- Preserve quoted SQL identifiers, including trailing newlines, in metric SQL and rendered reports. ([#183](https://github.com/oribi-oss/Oribi/issues/183), [#193](https://github.com/oribi-oss/Oribi/issues/193), [#197](https://github.com/oribi-oss/Oribi/issues/197), [#236](https://github.com/oribi-oss/Oribi/issues/236), [#244](https://github.com/oribi-oss/Oribi/issues/244))
+- Count only complete pairs for composite-key collisions and base directional relationship support on rows with both values. Prefer an independently unique native timestamp to redundant timestamp composites, show estimated grain for empty column names, and keep index labels out of column grouping. ([#231](https://github.com/oribi-oss/Oribi/issues/231), [#239](https://github.com/oribi-oss/Oribi/issues/239), [#250](https://github.com/oribi-oss/Oribi/issues/250), [#260](https://github.com/oribi-oss/Oribi/issues/260), [#266](https://github.com/oribi-oss/Oribi/issues/266), [#189](https://github.com/oribi-oss/Oribi/issues/189), [#191](https://github.com/oribi-oss/Oribi/issues/191))
+- Preserve date and timestamp roles under identifier-like names, recognize object-backed periods and timedeltas, and keep durations out of keys and entity metrics. Avoid false temporal-gap warnings for repeated event timestamps while keeping shared gaps in aligned panels. ([#198](https://github.com/oribi-oss/Oribi/issues/198), [#273](https://github.com/oribi-oss/Oribi/issues/273), [#280](https://github.com/oribi-oss/Oribi/issues/280), [#243](https://github.com/oribi-oss/Oribi/issues/243), [#194](https://github.com/oribi-oss/Oribi/issues/194), [#213](https://github.com/oribi-oss/Oribi/issues/213), [#272](https://github.com/oribi-oss/Oribi/issues/272), [#299](https://github.com/oribi-oss/Oribi/issues/299), [#261](https://github.com/oribi-oss/Oribi/issues/261), [#269](https://github.com/oribi-oss/Oribi/issues/269))
+- Match sparse object columns to their dense equivalents and improve measure inference for object-backed floats, mixed Decimal and integer values, and repeated Arrow decimals. ([#223](https://github.com/oribi-oss/Oribi/issues/223), [#306](https://github.com/oribi-oss/Oribi/issues/306), [#255](https://github.com/oribi-oss/Oribi/issues/255), [#190](https://github.com/oribi-oss/Oribi/issues/190), [#276](https://github.com/oribi-oss/Oribi/issues/276), [#286](https://github.com/oribi-oss/Oribi/issues/286))
+- Preserve meaningful means, medians, quartiles, standard deviations, and skewness for extreme floats and large integers. Compute quartiles for Arrow decimals. ([#195](https://github.com/oribi-oss/Oribi/issues/195), [#214](https://github.com/oribi-oss/Oribi/issues/214), [#215](https://github.com/oribi-oss/Oribi/issues/215), [#216](https://github.com/oribi-oss/Oribi/issues/216), [#219](https://github.com/oribi-oss/Oribi/issues/219), [#221](https://github.com/oribi-oss/Oribi/issues/221), [#253](https://github.com/oribi-oss/Oribi/issues/253), [#232](https://github.com/oribi-oss/Oribi/issues/232), [#252](https://github.com/oribi-oss/Oribi/issues/252), [#283](https://github.com/oribi-oss/Oribi/issues/283))
+- Preserve small positive cardinality percentages and omit missing labels from one-level MultiIndex distinct counts. ([#298](https://github.com/oribi-oss/Oribi/issues/298), [#224](https://github.com/oribi-oss/Oribi/issues/224), [#229](https://github.com/oribi-oss/Oribi/issues/229))
+- Preserve nanosecond precision for NumPy timestamps and durations, export pandas missing samples as null, retain numeric array shapes, and detach sampled arrays from later source mutations. ([#210](https://github.com/oribi-oss/Oribi/issues/210), [#228](https://github.com/oribi-oss/Oribi/issues/228), [#245](https://github.com/oribi-oss/Oribi/issues/245), [#235](https://github.com/oribi-oss/Oribi/issues/235), [#246](https://github.com/oribi-oss/Oribi/issues/246), [#274](https://github.com/oribi-oss/Oribi/issues/274), [#281](https://github.com/oribi-oss/Oribi/issues/281), [#275](https://github.com/oribi-oss/Oribi/issues/275), [#282](https://github.com/oribi-oss/Oribi/issues/282))
 
-- Withhold additive totals for inferred or declared group statistics. Qualify descriptive group averages and recommend pooled means or extrema when supported by the source metadata and observed inputs. (#295)
+### Performance
 
-- Recognize object-backed Python and pandas timedeltas as durations, including columns with missing values, and exclude them from identifier guidance, entity metrics, and key inference like native timedeltas. (#272)
+- Vectorize fixed temporal cadence checks using exact native-unit differences with overflow checks. Preserve gap evidence and local daily calendar handling. ([#263](https://github.com/oribi-oss/Oribi/issues/263), [#268](https://github.com/oribi-oss/Oribi/issues/268))
 
-- Disclose when a per-entity average counts identifiers with no observed measure on their rows. (#271)
+### Contributors
 
-- Keep repeated Arrow-backed decimal amounts eligible for measure inference and total recommendations, matching object-backed Decimal amounts. (#276)
-
-- Warn on likely measures containing infinite values, and caveat their inferred metrics, because finite summaries exclude values that SQL aggregates may still include. (#278)
-
-- Preserve temporal roles for Python date objects under ID-like column names without changing object storage or creating entity keys. (#273)
-
-- Preserve numeric matrix samples as nested lists in opt-in dictionary and JSON exports, including single-element matrices and non-finite values normalized to null. (#274)
-
-- Detach numeric NumPy samples, including arrays nested in built-in containers, so later input mutations cannot change an existing profile's values or exports. (#275)
-
-- Withhold temporal-gap warnings when repeated event timestamps dominate cadence evidence, while keeping shared-gap detection for aligned panels. (#261)
-
-- Prefer an independently unique native timestamp over redundant timestamp composites when estimating grain, while retaining the composite candidates for diagnostics. (#260)
-
-- Withhold additive totals and refund caveats for explicit latitude and longitude columns, and qualify coordinate averages as rough component-wise centroids. (#259)
-
-- Withhold additive totals and negative-value cautions for columns explicitly named as temperature readings, while keeping their mean, median, and range guidance. (#270)
-
-- Withhold additive totals for power-factor columns and qualify simple averages as descriptive interval means. (#258)
-
-- Name freight, shipping, and postage averages per order after the component (for example `freight_value_per_order`) instead of the generic `average_order_value`; explicit order revenue still qualifies. (#257)
-
-- Name refund-only per-order metrics after their refund component while preserving refund totals and revenue-based average order value. (#277)
-
-- Withhold row-level measure ratios with no paired observations, preserve standalone totals, and distinguish skipped pair checks from measured zero overlap. (#240)
-
-- Preserve finite sample standard deviation when squaring extreme floating-point deviations overflows or underflows. (#221)
-
-- Show metric SQL in Markdown reports as code, verbatim, so quoted identifiers containing newlines, quotes, or Markdown characters are not rewritten; SQL that Markdown cannot preserve points to the canonical metric SQL instead. (#236)
-- Preserve one-dimensional numeric NumPy arrays as lists in opt-in structured samples, including empty and single-element vectors. (#235)
-- Keep the missing-parent caveat and filtered numerator out of entity-ratio metrics when only child IDs are missing. (#227)
-- Exclude missing labels from distinct counts in one-level MultiIndexes, matching ordinary indexes while preserving pandas duplicate counts. (#224)
-
-- Infer logical types, roles and grouping guidance for sparse object columns the same way as dense ones, including missing values and object-backed booleans. (#223)
-- Serialize NumPy datetime samples as ISO timestamps, preserving nanosecond precision in opt-in dictionary and JSON exports.
-- Serialize NumPy timedelta samples as ISO 8601 durations, preserving nanosecond precision in opt-in dictionary and JSON exports.
-
-- Keep quartiles finite when interpolation spans the extreme ends of a signed float64 range. (#232)
-- Redact small-sample standard deviation from semantic and recommendation evidence in default dictionary and JSON exports, preserving local and opt-in values. (#233)
-- Base directional mapping repetition and generalization support on complete pairs, so rows with missing targets cannot inflate relationship confidence. (#239)
-- Keep skipped metric-grain check caveats beside their SQL in compact reports; omit the complete metric line when the qualified expression cannot fit the character budget. (#242)
-- Qualify SUM and MEAN guidance for names ending in balance or balances, and omit unconditional totals for these likely snapshots while retaining additive transaction totals. (#238)
+Thanks to @Abotboot, @Aadithya-kl, @arpitgoswami, @azmifauzan, @cassiobrito708, @cloudgpuapp, @Crazy-ChenMiLin, @Daytonrad, @Divyanshgupta2580, @fbirds5230, @flipcyde101, @helmipradita, @jamesyshd19-cmyk, @laozhej, @LuciferAksh, @maoji-y, @Medamineelkhattabi, @mejriahmednourallah, @Nabeel-akk, @pinelliazz, @qiaobochi040726-source, @ritanjay, @Sealdot, @snehaapratap, @swastiktawate, @trippusultan, and @ZeyanAhmadButt.
 
 ## 0.3.0 — 2026-11-24
 
