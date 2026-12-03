@@ -18,6 +18,7 @@ All notable changes to Oribi are recorded here.
 
 ### Fixed
 
+- Preserve Arrow Decimal precision during standard-deviation calculation on pandas 2.0–2.3. On pandas 1.5.3, match sparse object booleans to their dense equivalents and reject fractional Arrow identifiers. ([#308](https://github.com/oribi-oss/Oribi/pull/308))
 - Disclose per-entity averages whose denominators include entities without observed measures. Exclude unassigned entities from metric numerators and deduplicated averages, and report dependencies on determinant and grouping columns. ([#271](https://github.com/oribi-oss/Oribi/issues/271), [#301](https://github.com/oribi-oss/Oribi/issues/301), [#199](https://github.com/oribi-oss/Oribi/issues/199), [#201](https://github.com/oribi-oss/Oribi/issues/201), [#218](https://github.com/oribi-oss/Oribi/issues/218), [#192](https://github.com/oribi-oss/Oribi/issues/192), [#220](https://github.com/oribi-oss/Oribi/issues/220))
 - Avoid integer accumulator overflow in inferred per-entity averages by promoting inputs before summation. Add a caveat when float64 engines such as SQLite can lose integer precision. ([#241](https://github.com/oribi-oss/Oribi/issues/241), [#305](https://github.com/oribi-oss/Oribi/issues/305))
 - Withhold row-level measure ratios with no paired observations and distinguish skipped checks from measured zero overlap. Apply missing-parent ratio caveats only when parent IDs are missing. ([#240](https://github.com/oribi-oss/Oribi/issues/240), [#256](https://github.com/oribi-oss/Oribi/issues/256), [#227](https://github.com/oribi-oss/Oribi/issues/227), [#230](https://github.com/oribi-oss/Oribi/issues/230))
@@ -34,9 +35,13 @@ All notable changes to Oribi are recorded here.
 
 - Vectorize fixed temporal cadence checks using exact native-unit differences with overflow checks. Preserve gap evidence and local daily calendar handling. ([#263](https://github.com/oribi-oss/Oribi/issues/263), [#268](https://github.com/oribi-oss/Oribi/issues/268))
 
+### Compatibility
+
+- Run the same installed-wheel test matrix in CI and before publishing. It covers Python 3.10–3.14, pandas 1.5.3 through 3.1, and PyArrow. ([#308](https://github.com/oribi-oss/Oribi/pull/308))
+
 ### Contributors
 
-Thanks to @Abotboot, @Aadithya-kl, @arpitgoswami, @azmifauzan, @cassiobrito708, @cloudgpuapp, @Crazy-ChenMiLin, @Daytonrad, @Divyanshgupta2580, @fbirds5230, @flipcyde101, @helmipradita, @jamesyshd19-cmyk, @laozhej, @LuciferAksh, @maoji-y, @Medamineelkhattabi, @mejriahmednourallah, @Nabeel-akk, @pinelliazz, @qiaobochi040726-source, @ritanjay, @Sealdot, @snehaapratap, @swastiktawate, @trippusultan, and @ZeyanAhmadButt.
+Thanks to @Abotboot, @Aadithya-kl, @arpitgoswami, @azmifauzan, @cassiobrito708, @cloudgpuapp, @Crazy-ChenMiLin, @Daytonrad, @Divyanshgupta2580, @fbirds5230, @flipcyde101, @helmipradita, @jamesyshd19-cmyk, @laozhej, @LuciferAksh, @maoji-y, @Medamineelkhattabi, @mejriahmednourallah, @Nabeel-akk, @pinelliazz, @qiaobochi040726-source, @ritanjay, @samhoon000, @Sealdot, @snehaapratap, @swastiktawate, @trippusultan, and @ZeyanAhmadButt.
 
 ## 0.3.0 — 2026-11-24
 

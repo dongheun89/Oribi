@@ -27,9 +27,9 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/samhoon000/Oribi"
-Repository = "https://github.com/samhoon000/Oribi"
-Issues = "https://github.com/samhoon000/Oribi/issues"
+Homepage = "https://github.com/oribi-oss/Oribi"
+Repository = "https://github.com/oribi-oss/Oribi"
+Issues = "https://github.com/oribi-oss/Oribi/issues"
 
 [project.optional-dependencies]
 dev = [
