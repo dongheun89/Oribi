@@ -2,6 +2,35 @@
 
 All notable changes to Oribi are recorded here.
 
+## 0.5.0 — 2026-12-07
+
+### New features
+
+- Report evidence-qualified numeric semantic types for coordinates, counts, identifiers, and summary statistics, independently of broad column roles. Accept source declarations through DataFrame metadata. ([#312](https://github.com/oribi-oss/Oribi/pull/312))
+- Validate source-declared part-to-whole relationships and ratios of counts over complete, disjoint partitions. ([#310](https://github.com/oribi-oss/Oribi/pull/310))
+- Accept source declarations for cumulative, snapshot, non-additive, and uncertain measures. ([#316](https://github.com/oribi-oss/Oribi/pull/316))
+
+### Improvements
+
+- Keep unverified named keys visible in grain evidence, including duplicate and missing counts. ([#313](https://github.com/oribi-oss/Oribi/pull/313))
+- Qualify aggregation guidance for repeated entity measures, labeled running totals corroborated by time order, and possible repeated measurements at the same timestamp. ([#319](https://github.com/oribi-oss/Oribi/pull/319), [#325](https://github.com/oribi-oss/Oribi/pull/325), [#262](https://github.com/oribi-oss/Oribi/issues/262))
+- Validate composite partitions for pooled means and recognize coordinate names that include degree units. ([#321](https://github.com/oribi-oss/Oribi/pull/321), [#309](https://github.com/oribi-oss/Oribi/pull/309))
+
+### Bug fixes
+
+- Withhold inferred ratios for non-finite inputs, possible integer accumulator overflow, or disjoint entity populations. Explain differences in row and entity coverage. ([#320](https://github.com/oribi-oss/Oribi/pull/320), [#322](https://github.com/oribi-oss/Oribi/pull/322), [#323](https://github.com/oribi-oss/Oribi/pull/323))
+- Preserve precision in object-backed Decimal profiles and in serialized long and subnanosecond NumPy durations. ([#324](https://github.com/oribi-oss/Oribi/pull/324), [#311](https://github.com/oribi-oss/Oribi/pull/311), [#318](https://github.com/oribi-oss/Oribi/pull/318))
+
+### Compatibility
+
+- Oribi continues to support Python 3.10–3.14 and pandas 1.5.3 or newer, below 4. Dictionary and JSON exports keep schema version 2 and add numeric semantic type and evidence fields.
+
+### Documentation
+
+- Add the Oribi explainer video and document new source declarations and aggregation guidance. ([#326](https://github.com/oribi-oss/Oribi/pull/326))
+
+Thanks to Abdul Taufeeq, Dillon, Akshat Mishra, maoji-y, and Abdul Samhoon for their contributions, and to pinelliazz for investigating temporal-grain ambiguity and identifying the independent-observation counterexample.
+
 ## 0.4.0 — 2026-12-03
 
 ### Added

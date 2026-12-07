@@ -128,3 +128,60 @@ def test_source_restriction_keeps_precedence_over_entity_grain():
     assert revenue["SUM"].disposition == "not_applicable"
     assert revenue["SUM"].evidence[-1].code == "declared_measure_additivity"
     assert all("revenue" not in metric.columns for metric in result.metrics)
+
+
+def test_repeated_temporal_measure_qualifies_sum_in_all_exports():
+    frame = pd.DataFrame({
+        "date_time": pd.date_range("2026-01-01", periods=4, freq="h").repeat(2),
+        "weather_description": ["clear", "cloudy"] * 4,
+        "traffic_volume": [100.0, 100.0, 200.0, 200.0, 300.0, 300.0, 400.0, 400.0],
+    })
+    context = inspect(frame)
+    column = context.get_column("traffic_volume")
+    recommendation, = [rec for rec in column.recommendations if rec.operation == "SUM"]
+    assert recommendation.disposition == "caution"
+    assert "SUM may double-count copied readings" in recommendation.rationale
+    evidence = recommendation.evidence[-1]
+    assert evidence.code == "temporal_measure_grain_ambiguous"
+    assert evidence.details["agreeing_timestamps"] == 4
+    assert evidence.details["agreeing_rows"] == 8
+    assert all(rel.kind != "measure_at_grain" for rel in column.relationships)
+    metric, = [item for item in context.metrics if item.name == "total_traffic_volume"]
+    assert metric.sql == "SUM(traffic_volume)"
+    assert recommendation.rationale in metric.caveats
+    assert "SUM may double-count copied readings" in context.to_json()
+    assert "SUM may double-count copied readings" in context.to_markdown()
+    compact = context.to_context(max_chars=2_000)
+    assert "SUM(traffic_volume)" in compact
+    assert "SUM may double-count copied readings" in compact
+
+
+def test_temporal_measure_distinguishes_conflicts_and_scan_limits():
+    frame = pd.DataFrame({
+        "date_time": pd.date_range("2026-01-01", periods=4, freq="h").repeat(2),
+        "region": ["east", "west"] * 4,
+        "sales": [100.0, 100.0, 200.0, 210.0, 300.0, 320.0, 400.0, 420.0],
+    })
+    context = inspect(frame)
+    recommendation, = [rec for rec in context.get_column("sales").recommendations if rec.operation == "SUM"]
+    assert recommendation.disposition == "recommended"
+
+    for options in (ProfileOptions(max_relationship_columns=0), ProfileOptions(max_exact_rows=7)):
+        context = inspect(frame, options=options)
+        recommendation, = [rec for rec in context.get_column("sales").recommendations if rec.operation == "SUM"]
+        assert recommendation.disposition == "caution"
+        assert recommendation.evidence[-1].code == "temporal_measure_grain_unchecked"
+        assert "could not be checked" in context.to_context(max_chars=3_000)
+
+
+def test_temporal_measure_uses_exact_nullable_integer_equality_with_missing_timestamp():
+    base = 2 ** 53
+    frame = pd.DataFrame({
+        "date_time": list(pd.date_range("2026-01-01", periods=4, freq="h").repeat(2)) + [pd.NaT],
+        "region": ["east", "west"] * 4 + ["unknown"],
+        "sales": pd.array([base, base + 1, base + 4, base + 5, base + 8, base + 9,
+                           base + 12, base + 12, None], dtype="Int64"),
+    })
+    context = inspect(frame)
+    recommendation, = [rec for rec in context.get_column("sales").recommendations if rec.operation == "SUM"]
+    assert recommendation.disposition == "recommended"

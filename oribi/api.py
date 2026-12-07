@@ -20,6 +20,7 @@ from .profiling.relationships import (
     count_shared_measure_entities,
     detect_metric_grain_facts,
     detect_relationships,
+    detect_temporal_measure_grain,
     infer_column_relationships,
 )
 from .profiling.temporal import temporal_gap_warnings
@@ -410,6 +411,36 @@ def inspect(df: pd.DataFrame, *, options: ProfileOptions | None = None) -> Datas
             # without establishing the true grain of the measure.
             relationships=tuple(rel for rel in column.relationships if rel.kind != "measure_at_grain"),
         )
+    temporal_evidence = detect_temporal_measure_grain(
+        df, metric_columns, max_rows=options.max_exact_rows,
+        max_columns=options.max_relationship_columns,
+    )
+    for index, column in enumerate(columns):
+        finding = temporal_evidence.get(column.name)
+        if finding is not None:
+            columns[index] = replace(
+                column,
+                recommendations=tuple(
+                    replace(rec, disposition="caution", rationale=finding.statement,
+                            evidence=(*rec.evidence, finding))
+                    if rec.operation == "SUM" and rec.disposition == "recommended" else rec
+                    for rec in column.recommendations
+                ),
+                relationships=tuple(rel for rel in column.relationships if rel.kind != "measure_at_grain"),
+            )
+    if temporal_evidence:
+        adjusted_metrics = []
+        for metric in metrics:
+            # A validated source declaration already establishes a disjoint grain.
+            if not any(record.code == "declared_count_pair" for record in metric.evidence):
+                findings = tuple(temporal_evidence[name] for name in metric.columns if name in temporal_evidence)
+                if findings:
+                    metric = replace(
+                        metric, evidence=(*metric.evidence, *findings),
+                        caveats=(*metric.caveats, *(item.statement for item in findings)),
+                    )
+            adjusted_metrics.append(metric)
+        metrics = tuple(adjusted_metrics)
     return DatasetContext(
         profile=DatasetProfile(
             nrows, ncols, duplicates, duplicate_rate, _profile_index(df),

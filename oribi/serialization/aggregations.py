@@ -10,6 +10,7 @@ def aggregation_conditions(recommendations: Iterable[Recommendation], role: str)
     for rec in recommendations:
         if any(e.code in {
             "summary_statistic", "declared_measure_additivity", "observed_repeated_measure_grain",
+            "temporal_measure_grain_ambiguous", "temporal_measure_grain_unchecked",
         } for e in rec.evidence):
             conditions.append(rec.rationale)
             continue

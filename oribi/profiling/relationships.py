@@ -6,6 +6,7 @@ from functools import cache
 from itertools import combinations
 from typing import NamedTuple
 
+import numpy as np
 import pandas as pd
 
 from ..models.context import ColumnContext
@@ -538,6 +539,99 @@ def _col_observed_count(col: ColumnContext, row_count: int) -> int:
     if col.cardinality is not None:
         return col.cardinality.observed_count
     return max(0, row_count - col.statistics.missing_count)
+
+
+def detect_temporal_measure_grain(
+    frame: pd.DataFrame,
+    columns: Sequence[ColumnContext],
+    *,
+    max_rows: int,
+    max_columns: int,
+) -> dict[str, Evidence]:
+    """Find repeated measurements that could belong to a coarser time grain."""
+    row_count = len(frame)
+    timestamps = sorted(
+        (col for col in columns if col.logical_type == "temporal"
+         and 2 <= col.statistics.distinct_count < _col_observed_count(col, row_count)),
+        key=lambda col: (col.statistics.missing_count, col.name),
+    )
+    if not timestamps:
+        return {}
+    measures = sorted(
+        col.name for col in columns
+        if 1 < col.statistics.distinct_count < _col_observed_count(col, row_count)
+        and col.semantic.role == "measure"
+        and any(rec.operation == "SUM" and rec.disposition == "recommended" for rec in col.recommendations)
+    )
+    evidence: dict[str, Evidence] = {}
+    unchecked: dict[str, str] = {}
+    remaining_pairs = 4 * max_columns if row_count <= max_rows else 0
+    for timestamp in timestamps:
+        pending = [name for name in measures if name not in evidence]
+        if not pending:
+            break
+        if remaining_pairs <= 0:
+            reason = "max_exact_rows" if row_count > max_rows else "max_relationship_columns"
+            unchecked.update(dict.fromkeys(pending, reason))
+            break
+        time_codes, times = pd.factorize(frame[timestamp.name], sort=False)
+        for name in pending:
+            if remaining_pairs <= 0:
+                unchecked[name] = "max_relationship_columns"
+                continue
+            remaining_pairs -= 1
+            try:
+                # Factorization compares exact original values, including nullable integers and Decimal.
+                value_codes, _ = pd.factorize(frame[name], sort=False)
+            except (TypeError, ValueError, NotImplementedError):
+                unchecked[name] = "unsupported"
+                continue
+            paired = (time_codes >= 0) & (value_codes >= 0)
+            groups = time_codes[paired]
+            values = value_codes[paired]
+            sizes = np.bincount(groups, minlength=len(times))
+            repeated = sizes > 1
+            if not repeated.any():
+                continue
+            first = np.full(len(times), len(values), dtype=np.intp)
+            np.minimum.at(first, groups, np.arange(len(values)))
+            conflicts = np.bincount(
+                groups[values != values[first[groups]]], minlength=len(times),
+            )
+            agreeing = repeated & (conflicts == 0)
+            agreeing_groups = int(agreeing.sum())
+            repeated_groups = int(repeated.sum())
+            consistent_rows = int(sizes[agreeing].sum())
+            # A few coincidental matches in a large table supply weak evidence.
+            # Also consider a heavily duplicated timestamp alongside conflicting groups.
+            strong_group_support = (
+                agreeing_groups >= 2 and 5 * agreeing_groups >= 4 * repeated_groups
+                and 20 * consistent_rows >= len(groups)
+            )
+            strong_row_support = consistent_rows >= 4 and 5 * consistent_rows >= 4 * len(groups)
+            if strong_group_support or strong_row_support:
+                evidence[name] = Evidence(
+                    "temporal_measure_grain_ambiguous",
+                    f"Check the time grain of {name} before using raw-row totals. Equal values "
+                    f"at repeated {timestamp.name} timestamps could be independent observations "
+                    "or copies of one reading. SUM may double-count copied readings.",
+                    {
+                        "temporal_column": timestamp.name,
+                        "repeated_timestamps": repeated_groups,
+                        "agreeing_timestamps": agreeing_groups,
+                        "agreeing_rows": consistent_rows,
+                        "paired_row_count": len(groups),
+                    },
+                )
+    for name, reason in unchecked.items():
+        if name not in evidence:
+            evidence[name] = Evidence(
+                "temporal_measure_grain_unchecked",
+                f"Check the time grain of {name} before using raw-row totals. Some repeating "
+                "timestamps could not be checked, so SUM may double-count observations.",
+                {"reason": reason},
+            )
+    return evidence
 
 
 class MetricGrainFacts(NamedTuple):

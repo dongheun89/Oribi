@@ -1,5 +1,5 @@
 <p align="center">
-  <img alt="Oribi logo" src="https://raw.githubusercontent.com/samhoon000/Oribi/main/branding/oribi-logo-readme.svg" width="352">
+  <img alt="Oribi logo" src="https://raw.githubusercontent.com/oribi-oss/Oribi/main/branding/oribi-logo-readme.svg" width="352">
 </p>
 
 **Give AI a useful picture of your data before it starts analyzing it.**
@@ -154,6 +154,10 @@ context = inspect(housing)
 
 Declarations use the profile's exact row and key-width limits and the remaining relationship budget. Oribi requires at least two rows and skips all declarations if the list exceeds the remaining budget or half of `max_relationship_columns`. This keeps a later conflicting declaration from being ignored. Ratios attach their units and verified grain as evidence.
 
+### Check for repeated measurements at the same time
+
+When an additive measure has matching values across enough rows at repeated timestamps, Oribi flags a possible mismatch between the row grain and the measure grain. These values may come from independent observations or from copies of a single reading. The context cautions that summing raw records may double-count copied measurements. Verify the source grain before using a total or ratio. If scan limits prevent verification, the context records that uncertainty.
+
 ## Choose an output format
 
 A `DatasetContext` can be rendered for different uses:
@@ -195,7 +199,7 @@ Opt-in text reports quote string category labels to distinguish them from numeri
 
 Since Oribi 0.2.0, dictionary and JSON exports use `schema_version: "2"`. Update consumers that expect schema version 1 or depend on the previous Markdown or compact text layout. Use `include_values=True` when callers need local samples and bounds in version 2.
 
-Oribi 0.3.0 adds metric definitions and profiling fields to schema version 2. Opt-in dictionary and JSON exports raise `ValueError` if two sampled mapping keys would serialize to the same key.
+Oribi 0.3.0 adds metric definitions and profiling fields to schema version 2. Oribi 0.5.0 adds optional numeric semantic types and their evidence within the same schema. Opt-in dictionary and JSON exports raise `ValueError` if two sampled mapping keys would serialize to the same key.
 
 ## Configure a profile
 
@@ -287,7 +291,7 @@ multi_context = inspect(reset_multi)
 Clone the repository and install the development dependencies:
 
 ```bash
-git clone https://github.com/samhoon000/Oribi.git
+git clone https://github.com/oribi-oss/Oribi.git
 cd Oribi
 
 python -m venv .venv

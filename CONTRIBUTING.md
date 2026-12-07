@@ -6,7 +6,7 @@ Analytical quality matters because Oribi's output can influence downstream analy
 
 ## Before you start
 
-Open a [GitHub issue](https://github.com/samhoon000/Oribi/issues) before implementation when a change could affect how users interpret their data. This is especially useful for:
+Open a [GitHub issue](https://github.com/oribi-oss/Oribi/issues) before implementation when a change could affect how users interpret their data. This is especially useful for:
 
 - New or changed semantic inference rules
 - Dataset grain or candidate-key detection
@@ -89,15 +89,15 @@ The command completes with the full summary and compact report, and it leaves th
 
 Set the next PEP 440 version in `project.version` in `pyproject.toml` and `oribi.__version__` in `oribi/__init__.py`. Add a matching `CHANGELOG.md` entry in the same commit. Merge that change, then create a GitHub Release with an annotated tag exactly matching `v<version>`. The release workflow checks the tag against the package metadata, reruns the full test matrix, builds and validates the wheel and source distribution, and publishes those exact artifacts to PyPI only when all prerequisites pass. A version already present on PyPI is immutable. PyPI rejects duplicate uploads and the publish job fails.
 
-Before the first release, configure PyPI Trusted Publishing for this GitHub repository (no PyPI token is stored in GitHub): on PyPI, add a pending publisher for owner `samhoon000`, repository `Oribi`, workflow file `publish.yml`, and environment name `pypi`. In GitHub, create an environment named `pypi` under **Settings → Environments**. Publish a GitHub Release to trigger deployment. The publish job receives only the `id-token: write` permission needed for OIDC.
+Before the first release, configure PyPI Trusted Publishing for this GitHub repository (no PyPI token is stored in GitHub): on PyPI, add a pending publisher for owner `oribi-oss`, repository `Oribi`, workflow file `publish.yml`, and environment name `pypi`. In GitHub, create an environment named `pypi` under **Settings → Environments**. Publish a GitHub Release to trigger deployment. The publish job receives only the `id-token: write` permission needed for OIDC.
 
 For example, after the release PR is merged and CI is green, tag the tested release commit and publish its GitHub Release:
 
 ```bash
-# Replace 0.2.0 with the new version after confirming it is unused on PyPI.
-git tag -a v0.2.0 <tested-release-commit> -m "Release Oribi 0.2.0"
-git push origin v0.2.0
-gh release create v0.2.0 --verify-tag --title "Oribi v0.2.0" --generate-notes
+# Replace 0.5.0 with the new version after confirming it is unused on PyPI.
+git tag -a v0.5.0 <tested-release-commit> -m "Release Oribi 0.5.0"
+git push origin v0.5.0
+gh release create v0.5.0 --verify-tag --title "Oribi v0.5.0" --generate-notes
 ```
 
 If the version is already registered on PyPI, choose a higher unused version and use it consistently in the files, commit, tag, and release. Create the GitHub Release only after its commit is on the default branch and CI is green. The release workflow checks out the release tag.
@@ -211,4 +211,4 @@ Before opening a pull request, check the items that apply:
 
 Update documentation or docstrings when a contribution changes user-visible behavior. Explain analytical behavior and its limitations as well as the API details.
 
-The repository currently has no `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue templates, or discussion configuration. Use [GitHub Issues](https://github.com/samhoon000/Oribi/issues) to report bugs, propose changes, or ask project questions.
+The repository currently has no `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue templates, or discussion configuration. Use [GitHub Issues](https://github.com/oribi-oss/Oribi/issues) to report bugs, propose changes, or ask project questions.

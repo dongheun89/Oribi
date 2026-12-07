@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oribi"
-version = "0.4.0"
+version = "0.5.0"
 description = "Evidence-backed analytical context for pandas DataFrames"
 readme = "README.md"
 requires-python = ">=3.10,<3.15"
@@ -30,6 +30,8 @@ classifiers = [
 Homepage = "https://github.com/oribi-oss/Oribi"
 Repository = "https://github.com/oribi-oss/Oribi"
 Issues = "https://github.com/oribi-oss/Oribi/issues"
+Documentation = "https://github.com/oribi-oss/Oribi#readme"
+Changelog = "https://github.com/oribi-oss/Oribi/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = [

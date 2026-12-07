@@ -325,7 +325,7 @@ def _metric_lines(context: Any) -> list[_ContextLine]:
             or "confirm that each row represents a disjoint observation" in c
             or "contains non-finite values excluded from finite summaries" in c
             or "pre-sum float64 promotion" in c
-            or c.startswith("Paired observation coverage for ")
+            or c.startswith(("Paired observation coverage for ", "Check the time grain of "))
             or "may exceed a signed 64-bit integer accumulator during SUM" in c
         )]
         for caveat in required_caveats:
