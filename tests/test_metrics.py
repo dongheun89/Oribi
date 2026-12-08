@@ -1823,3 +1823,16 @@ def test_integer_per_entity_average_controls_preserve_fractional_zero_guard_and_
     float_aov = _metric(inspect(float_df), "average_order_value")
     assert float_aov.sql == "SUM(revenue) / NULLIF(COUNT(DISTINCT order_id), 0)"
     assert not any("2^53" in caveat for caveat in float_aov.caveats)
+
+
+def test_object_integers_beyond_int64_reach_accumulator_overflow_evidence():
+    frame = pd.DataFrame({
+        "order_id": [1, 2, 3, 4],
+        "revenue": pd.Series([2**64 + order for order in range(4)], dtype=object),
+    })
+
+    metric = _metric(inspect(frame), "total_revenue")
+
+    assert any("64-bit integer accumulator" in caveat for caveat in metric.caveats)
+    evidence = next(e for e in metric.evidence if e.code == "integer_sum_overflow_risk")
+    assert evidence.details["accumulator_bits"] == 64

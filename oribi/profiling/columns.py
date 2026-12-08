@@ -7,6 +7,7 @@ from decimal import Context, Decimal, localcontext
 from fractions import Fraction
 from heapq import nsmallest
 from itertools import groupby
+from numbers import Integral
 from sys import float_info
 from typing import Any, cast
 from zoneinfo import ZoneInfo
@@ -326,6 +327,68 @@ def _decimal_statistics(decimals: list[Decimal], include_quantiles: bool) -> tup
     return values, fractional
 
 
+def _integers_beyond_fixed_width(values: pd.Series) -> list[int] | None:
+    """Return object-backed integers that pandas can only convert to float64.
+
+    ``pd.to_numeric`` keeps integer objects exact while they fit one of int64
+    or uint64. Outside those ranges it returns float64, which collapses
+    neighbouring values at magnitudes of 2**53 and above.
+    """
+    if values.dtype != object:
+        return None
+    if not all(isinstance(value, Integral) and not isinstance(value, bool) for value in values):
+        return None
+    integers = [int(value) for value in values]
+    lowest, highest = min(integers), max(integers)
+    if -(1 << 63) <= lowest and highest < (1 << 63):
+        return None
+    if 0 <= lowest and highest < (1 << 64):
+        return None
+    return integers
+
+
+def _exact_integer_statistics(integers: list[int], include_quantiles: bool) -> dict[str, Any]:
+    """Summarise Python integers without first rounding them to float64."""
+    exact = sorted(integers)
+    origin = exact[0]
+    # Translate and scale by the exact span, as for Decimal values, so a large
+    # offset cannot round away small differences before float64 dispersion.
+    span = exact[-1] - origin or 1
+    centered = pd.Series(
+        np.fromiter(((value - origin) / span for value in exact), dtype="float64", count=len(exact))
+    )
+
+    def representable(result: Any) -> float | None:
+        # A center or spread at or beyond 2**1024 has no float64 value.
+        try:
+            return float(result())
+        except OverflowError:
+            return None
+
+    median = representable(lambda: _interpolate_quartile(exact, 1, 2))
+    values: dict[str, Any] = {
+        "minimum": exact[0],
+        "maximum": exact[-1],
+        "mean": representable(lambda: Fraction(sum(exact), len(exact))),
+        "median": median,
+        "standard_deviation": (
+            representable(lambda: Fraction(_float_sample_deviation(centered)) * span)
+            if len(exact) > 1 else None
+        ),
+        "zero_count": sum(value == 0 for value in exact),
+        "negative_count": sum(value < 0 for value in exact),
+    }
+    if include_quantiles:
+        values["quantiles"] = {
+            "0.25": representable(lambda: _interpolate_quartile(exact, 1, 1)),
+            "0.5": median,
+            "0.75": representable(lambda: _interpolate_quartile(exact, 1, 3)),
+        }
+    if len(exact) >= 3 and centered.nunique() > 1:
+        values["skewness"] = _float_sample_skewness(centered)
+    return values
+
+
 def _verify_int64_sum(sample: pd.Series) -> bool:
     """Check each sign separately to cover every possible accumulation order."""
     limit = 1 << 63
@@ -368,6 +431,14 @@ def profile_column(
             zero_count=sum(value == 0 for value in original),
             negative_count=sum(value < 0 for value in original),
         )
+    elif (
+        obs.logical_type == "numeric"
+        and len(non_null)
+        and (integers := _integers_beyond_fixed_width(non_null)) is not None
+    ):
+        # Every value is an exact integer, so none is non-finite or fractional.
+        obs.finite_count = len(integers)
+        values = _exact_integer_statistics(integers, include_quantiles)
     elif obs.logical_type == "numeric" and len(non_null):
         numeric_series = (
             cast(Any, non_null).sparse.to_dense()

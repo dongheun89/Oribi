@@ -1302,3 +1302,125 @@ def test_decimal_skewness_is_withheld_when_rounding_hides_the_shape(values):
 def test_decimal_skewness_survives_when_rounding_is_below_the_spread(values):
     stats = inspect(pd.DataFrame({"x": pd.Series(values, dtype=object)})).get_column("x").statistics
     assert stats.skewness == pytest.approx(_exact_sample_skewness(values), rel=1e-12)
+
+
+def test_object_integers_beyond_numpy_range_keep_exact_bounds_and_spread():
+    n = 2**64
+    frame = pd.DataFrame({"revenue": pd.Series([n, n + 1, n + 2], dtype=object)})
+
+    stats = inspect(frame).get_column("revenue").statistics
+
+    assert stats.distinct_count == 3
+    assert (stats.minimum, stats.maximum) == (n, n + 2)
+    assert stats.standard_deviation == 1.0
+    assert stats.skewness == 0.0
+    assert isinstance(stats.mean, float) and stats.mean == float(n + 1)
+    assert isinstance(stats.median, float) and stats.median == float(n + 1)
+    assert dict(stats.quantiles) == {"0.25": float(n), "0.5": float(n + 1), "0.75": float(n + 2)}
+    assert (stats.zero_count, stats.negative_count) == (0, 0)
+
+
+@pytest.mark.parametrize(
+    "base",
+    [
+        pytest.param(2**64, id="above-uint64"),
+        pytest.param(2**80, id="far-above-uint64"),
+        pytest.param(-(2**63) - 40, id="below-int64"),
+        pytest.param(-(2**70), id="far-below-int64"),
+    ],
+)
+@pytest.mark.parametrize(
+    "offsets",
+    [
+        pytest.param([0] * 30 + [1, 2, 3, 4], id="right-skew"),
+        pytest.param([0, 1, 2, 3] + [4] * 30, id="left-skew"),
+    ],
+)
+@pytest.mark.parametrize("missing_tail", [[], [None, None]], ids=["no-nulls", "with-nulls"])
+def test_object_integers_beyond_numpy_range_match_small_offset_control(base, offsets, missing_tail):
+    shifted = pd.Series([base + n for n in offsets] + missing_tail, dtype=object)
+    control = pd.Series(list(offsets) + missing_tail, dtype=object)
+
+    column = inspect(pd.DataFrame({"revenue": shifted})).get_column("revenue")
+    expected = inspect(pd.DataFrame({"revenue": control})).get_column("revenue")
+    stats, expected_stats = column.statistics, expected.statistics
+
+    assert column.semantic.role == expected.semantic.role == "measure"
+    assert (stats.minimum, stats.maximum) == (base + min(offsets), base + max(offsets))
+    assert stats.missing_count == expected_stats.missing_count == len(missing_tail)
+    assert stats.distinct_count == expected_stats.distinct_count
+    assert stats.standard_deviation == pytest.approx(expected_stats.standard_deviation)
+    assert stats.skewness == pytest.approx(expected_stats.skewness)
+    assert stats.median == float(base + int(expected_stats.median))
+    assert stats.negative_count == (len(offsets) if base < 0 else 0)
+    assert {w.code for w in column.warnings} >= {w.code for w in expected.warnings}
+
+
+def test_object_integers_mixing_negative_and_above_int64_stay_exact():
+    values = [-(2**63) - 1, -3, 0, np.int64(5), np.uint64(2**63), 2**64 + 7, None]
+    frame = pd.DataFrame({"balance": pd.Series(values, dtype=object)})
+
+    stats = inspect(frame).get_column("balance").statistics
+    observed = [int(value) for value in values if value is not None]
+
+    assert type(stats.minimum) is int and type(stats.maximum) is int
+    assert (stats.minimum, stats.maximum) == (-(2**63) - 1, 2**64 + 7)
+    assert (stats.missing_count, stats.zero_count, stats.negative_count) == (1, 1, 2)
+    assert stats.mean == float(Fraction(sum(observed), len(observed)))
+    assert stats.median == 2.5
+    assert stats.quantiles["0.25"] == -2.25
+    assert stats.quantiles["0.75"] == float(Fraction(3 * 2**63 + 5, 4))
+    assert stats.standard_deviation == pytest.approx(
+        pd.Series([float(value) for value in observed]).std()
+    )
+
+
+def test_object_integers_beyond_float64_range_withhold_only_unrepresentable_results():
+    huge = 10**400
+    frame = pd.DataFrame({"revenue": pd.Series([1, 2, 3, huge], dtype=object)})
+
+    context = inspect(frame)
+    stats = context.get_column("revenue").statistics
+
+    assert (stats.minimum, stats.maximum) == (1, huge)
+    assert stats.mean is None
+    assert stats.standard_deviation is None
+    assert stats.median == 2.5
+    assert dict(stats.quantiles) == {"0.25": 1.75, "0.5": 2.5, "0.75": None}
+    json.loads(context.to_json())
+    assert context.to_markdown() and context.to_context()
+
+
+@pytest.mark.parametrize(
+    ("series", "bound_type"),
+    [
+        pytest.param(pd.Series([2**62, 2**62 + 1, 2**62 + 2], dtype="int64"), np.integer, id="int64"),
+        pytest.param(pd.Series([2**63, 2**63 + 1, 2**63 + 2], dtype="uint64"), np.integer, id="uint64"),
+        pytest.param(pd.Series([2**62, 2**62 + 1, 2**62 + 2, pd.NA], dtype="Int64"), np.integer, id="Int64"),
+        pytest.param(pd.Series([2**63, 2**63 + 1, 2**63 + 2, pd.NA], dtype="UInt64"), np.integer, id="UInt64"),
+        pytest.param(pd.Series([2**62, 2**62 + 1, 2**62 + 2, None], dtype=object), np.integer, id="object-int64"),
+        pytest.param(pd.Series([2**63, 2**63 + 1, 2**63 + 2, None], dtype=object), np.integer, id="object-uint64"),
+        pytest.param(pd.Series([2**64, 2**64 + 1.5, 2**64 + 4], dtype=object), float, id="object-int-and-float"),
+        pytest.param(pd.Series([2.0**64, 2.0**64, 2.0**65], dtype="float64"), float, id="float64"),
+    ],
+)
+def test_fixed_width_and_non_integral_columns_keep_their_numeric_path(series, bound_type):
+    stats = inspect(pd.DataFrame({"revenue": series})).get_column("revenue").statistics
+
+    assert isinstance(stats.minimum, bound_type) and isinstance(stats.maximum, bound_type)
+    assert type(stats.minimum) is not int
+    if bound_type is np.integer:
+        assert int(stats.maximum) - int(stats.minimum) == 2
+        assert stats.standard_deviation == 1.0
+
+
+@pytest.mark.parametrize("arrow_type", ["int64", "uint64"])
+def test_arrow_integers_keep_their_numeric_path(arrow_type):
+    pa = pytest.importorskip("pyarrow")
+    base = 2**62 if arrow_type == "int64" else 2**63
+    series = pd.Series([base, base + 1, base + 2, None], dtype=pd.ArrowDtype(getattr(pa, arrow_type)()))
+
+    stats = inspect(pd.DataFrame({"revenue": series})).get_column("revenue").statistics
+
+    assert (int(stats.minimum), int(stats.maximum)) == (base, base + 2)
+    assert stats.standard_deviation == 1.0
