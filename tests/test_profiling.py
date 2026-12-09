@@ -1383,6 +1383,9 @@ def test_object_integers_beyond_float64_range_withhold_only_unrepresentable_resu
     stats = context.get_column("revenue").statistics
 
     assert (stats.minimum, stats.maximum) == (1, huge)
+    # The default top-value path counts these values too; older pandas raised
+    # OverflowError while inferring the index of value_counts().
+    assert dict(stats.top_values) == {1: 1, 2: 1, 3: 1, huge: 1}
     assert stats.mean is None
     assert stats.standard_deviation is None
     assert stats.median == 2.5
@@ -1424,3 +1427,35 @@ def test_arrow_integers_keep_their_numeric_path(arrow_type):
 
     assert (int(stats.minimum), int(stats.maximum)) == (base, base + 2)
     assert stats.standard_deviation == 1.0
+
+
+
+def test_object_integers_beyond_numpy_range_keep_top_value_ranking():
+    n = 2**64
+    values = [n + 2, n, n, n + 1, n + 1, n + 1, None]
+    frame = pd.DataFrame({"revenue": pd.Series(values, dtype=object)})
+
+    stats = inspect(frame).get_column("revenue").statistics
+
+    assert stats.top_values == ((n + 1, 3), (n, 2), (n + 2, 1))
+    assert stats.top_frequencies == (3, 2, 1)
+    assert all(type(value) is int for value, _ in stats.top_values)
+
+
+def test_sparse_object_integers_beyond_numpy_range_keep_exact_bounds_and_spread():
+    n = 2**64
+    dense = pd.Series([n, n + 1, n + 2, None], dtype=object)
+    sparse = pd.Series(pd.arrays.SparseArray(dense))
+    assert isinstance(sparse.dtype, pd.SparseDtype)
+
+    stats = inspect(pd.DataFrame({"revenue": sparse})).get_column("revenue").statistics
+    expected = inspect(pd.DataFrame({"revenue": dense})).get_column("revenue").statistics
+
+    assert (stats.minimum, stats.maximum) == (n, n + 2)
+    assert stats.standard_deviation == 1.0
+    assert stats.missing_count == 1
+    assert (stats.mean, stats.median, dict(stats.quantiles)) == (
+        expected.mean,
+        expected.median,
+        dict(expected.quantiles),
+    )

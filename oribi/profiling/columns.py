@@ -2,6 +2,7 @@
 
 import math
 import warnings
+from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Context, Decimal, localcontext
 from fractions import Fraction
@@ -334,6 +335,9 @@ def _integers_beyond_fixed_width(values: pd.Series) -> list[int] | None:
     or uint64. Outside those ranges it returns float64, which collapses
     neighbouring values at magnitudes of 2**53 and above.
     """
+    if isinstance(values.dtype, pd.SparseDtype):
+        # Sparse object columns hold the same integers as dense ones.
+        values = cast(Any, values).sparse.to_dense()
     if values.dtype != object:
         return None
     if not all(isinstance(value, Integral) and not isinstance(value, bool) for value in values):
@@ -389,6 +393,16 @@ def _exact_integer_statistics(integers: list[int], include_quantiles: bool) -> d
     return values
 
 
+def _integer_counts(integers: list[int]) -> pd.Series:
+    """Count Python integers under an object index, in order of first appearance.
+
+    ``Series.value_counts`` builds its index by inference, and older pandas
+    raises ``OverflowError`` there for an integer beyond the float64 range.
+    """
+    counts = Counter(integers)
+    return pd.Series(list(counts.values()), index=pd.Index(list(counts), dtype=object), dtype="int64")
+
+
 def _verify_int64_sum(sample: pd.Series) -> bool:
     """Check each sign separately to cover every possible accumulation order."""
     limit = 1 << 63
@@ -439,6 +453,10 @@ def profile_column(
         # Every value is an exact integer, so none is non-finite or fractional.
         obs.finite_count = len(integers)
         values = _exact_integer_statistics(integers, include_quantiles)
+        if obs.fallback_counts is None:
+            # Top values and cardinality read these counts in place of
+            # value_counts(), which older pandas cannot index for such integers.
+            obs.fallback_counts = (_integer_counts(integers), True)
     elif obs.logical_type == "numeric" and len(non_null):
         numeric_series = (
             cast(Any, non_null).sparse.to_dense()
